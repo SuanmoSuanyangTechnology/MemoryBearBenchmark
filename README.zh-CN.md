@@ -6,9 +6,11 @@
 
 与把知识当作静态数据来检索的传统记忆工具不同，MemoryBear 模拟海马体的记忆编码、大脑新皮层的知识固化，以及基于突触修剪的遗忘机制——让知识具备类生命的动态演化特性，也让 AI 与用户的关系从被动查询转变为主动的认知协助。
 
-本仓库记录了我们在两个公开长期记忆基准上对 MemoryBear 的评测，并提供复现结果所需的全部内容：我们实际运行的评测代码、MemoryBear 为每道题取回的记忆，以及每个基准一条命令即可复跑"答案生成 + 判分"后半段流水线的脚本。
+本仓库记录了我们在两个公开长期记忆基准上对 MemoryBear 的评测。我们公开实际运行的评测代码、逐题检索记忆及复现脚本，支持基于发布的检索结果重新执行答案生成和判分。
 
 ## 评测结果
+
+> **评测适用版本**：以下成绩来自 MemoryBear 内部完整版本，部分算法与功能尚未在开源版中开放。
 
 | 基准 | 题数 | 主要结果 |
 | ---- | ---: | ------- |
@@ -38,12 +40,45 @@ MemoryBear 逐题返回的上下文原文）：把它们交给 reader 大模型�
 判分——无需访问 MemoryBear 服务。两个脚本都支持断点续跑，结束时打印分类别成绩表，并接受
 `--reader-model` / `--judge-model` / `--workers` / `--force` 参数。
 
-想查看源数据集或运行完整内部流水线：
+如需查看原始评测数据集：
 
 ```bash
 uv run data/lme/download_lme.py        # LongMemEval 数据集（约 277 MB，来自 Hugging Face）
 uv run data/locomo/download_locomo.py  # LoCoMo 数据集（约 2.8 MB，来自 GitHub）
 ```
+
+## FAQ
+
+### 评测成绩基于哪个版本的 MemoryBear？
+
+当前发布的成绩来自 MemoryBear 内部完整版本，部分算法与功能尚未在开源版中开放。评测所用的记忆检索结果来自该内部版本。独立部署开源版进行完整评测时，请记录开源版本、服务配置和模型配置。
+
+### LongMemEval 的 95.0% 具体衡量什么？
+
+该成绩是基于 LongMemEval-S Cleaned 全量 500 道问题的 LLM Judge 问答准确率。评测包含记忆写入、检索、答案生成（Reader）和答案评分（Judge）四个阶段，官方结果使用 `qwen3.7-plus` 作为 Reader 和 Judge，Temperature 为 0。检索召回率、问答准确率和检索延迟是不同的指标，具体配置见 [docs/results.md](docs/results.md)。
+
+### 为什么更换模型后会得到不同的评测成绩？
+
+Reader 会根据召回的记忆生成答案，Judge 会根据评测协议判断答案是否正确。即使检索内容相同，不同 Reader 的理解与推理能力、不同 Judge 的评分尺度也可能影响最终成绩。建议使用相同的模型版本、提示词、采样参数和裁判设置进行对比；Temperature 为 0 时，模型输出也可能存在少量波动。
+
+如希望接近官方配置，请在 `.env` 中填写对应服务商的 `LLM_API_KEY` 和 `LLM_BASE_URL`，运行：
+
+```bash
+uv run src/lme/reproduce.py --reader-model qwen3.7-plus --judge-model qwen3.7-plus
+uv run src/locomo/reproduce.py --reader-model qwen3.7-plus --judge-model qwen3.7-plus
+```
+
+如已有使用其他评分配置的缓存结果，可加 `--force` 重新运行。
+
+### 当前公开的复现流程覆盖哪些阶段？
+
+本仓库公开了逐题检索记忆、模型回答、评分结果及评测代码。一键复现脚本基于已发布的检索记忆重新执行答案生成和评分，运行时无需连接 MemoryBear 服务。
+
+完整端到端复现还需要从原始对话重新写入记忆、执行检索，并保存相应结果。由于官方评测使用内部完整版本，这两个阶段目前需要相应的 MemoryBear 服务，部分内部能力及写入清单尚未开放。评测流程详见 [docs/pipeline.md](docs/pipeline.md)。
+
+### 如何公平比较不同系统的 Benchmark 结果？
+
+建议统一数据集及其版本、题目覆盖范围、模型配置、提示词和评分协议，并注明所使用的记忆系统版本。LoCoMo 的 LLM Judge 准确率与 Token-F1 反映不同的评价口径，比较时应采用相同指标。对于覆盖对抗性问题数量不同的结果，建议在相同的题目子集上重新计算综合分数。
 
 ## 文档
 
